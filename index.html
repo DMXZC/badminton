@@ -121,6 +121,10 @@
         <label for="loginGender">성별</label>
         <select id="loginGender"><option value="남">남</option><option value="여">여</option></select>
       </div>
+      <div class="hidden" id="loginPwWrap">
+        <label for="loginPw">관리자 비밀번호</label>
+        <input id="loginPw" type="password" autocomplete="current-password">
+      </div>
       <button type="submit">입장</button>
       <div class="err" id="loginErr"></div>
     </form>
@@ -206,7 +210,27 @@
       $('status').classList.remove('hidden');
       return;
     }
-    var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    // 관리자 로그인 토큰: 모든 DB 요청에 x-admin-token 헤더로 보냄 (DB가 이걸로 관리자인지 확인)
+    var TOKEN_KEY = 'bm.adminToken';
+    var adminToken = null;
+    try { adminToken = localStorage.getItem(TOKEN_KEY); } catch (e) { /* 무시 */ }
+    function setAdminToken(t) {
+      adminToken = t || null;
+      try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch (e) { /* 무시 */ }
+    }
+    var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+      global: {
+        fetch: function (url, opts) {
+          opts = opts || {};
+          if (adminToken) {
+            var h = new Headers(opts.headers || {});
+            h.set('x-admin-token', adminToken);
+            opts = Object.assign({}, opts, { headers: h });
+          }
+          return fetch(url, opts);
+        }
+      }
+    });
 
     // 내 정보만 이 기기에 저장 (경기/참가자는 DB)
     function loadMe() { try { return JSON.parse(localStorage.getItem(ME_KEY)); } catch (e) { return null; } }
@@ -214,6 +238,7 @@
 
     var me0 = loadMe();
     if (me0 && !me0.gender) me0 = null; // 성별 없던 예전 로그인 정보는 다시 입장
+    if (me0 && me0.name === ADMIN_NAME && !adminToken) me0 = null; // 관리자 이름은 비밀번호로 다시 입장
     var state = { me: me0, players: {}, games: [], filter: 'all', loaded: false, view: 'main', picked: null, dragName: null };
 
     // ---------- 유틸 ----------
@@ -244,7 +269,7 @@
       return state.games.find(function (g) { return g.status !== 'finished' && g.slots.indexOf(name) >= 0; });
     }
     function myRoom() { return roomOf(state.me && state.me.name); }
-    function isAdmin() { return !!state.me && state.me.name === ADMIN_NAME && state.me.level === ADMIN_LEVEL; }
+    function isAdmin() { return !!state.me && !!adminToken && state.me.name === ADMIN_NAME && state.me.level === ADMIN_LEVEL; }
     function isAdminName(name) { return name === ADMIN_NAME && levelOf(name) === ADMIN_LEVEL; }
     // 방 만들기(게임 짜기) 권한: 관리자 또는 관리자가 지정한 사람
     function canCreate() {
@@ -341,21 +366,50 @@
       var level = $('loginLevel').value;
       var gender = $('loginGender').value;
       if (!name) { $('loginErr').textContent = '이름을 입력해 주세요.'; return; }
+      var needPw = name === ADMIN_NAME, pw = $('loginPw').value;
+      if (needPw && !pw) { $('loginErr').textContent = '관리자 비밀번호를 입력해 주세요.'; $('loginPw').focus(); return; }
       busy(form, true);
-      db.from('players').upsert({ name: name, level: level, gender: gender, updated_at: new Date().toISOString() })
-        .then(function (r) {
+      // 관리자 이름이면 먼저 비밀번호 확인 → 토큰 받기
+      var login = needPw
+        ? rpc('admin_login', { p_name: name, p_pw: pw }).then(function (r) {
+            if (r.error) {
+              if (r.error.code === 'PGRST202') showStatus(SCHEMA_MSG, true);
+              throw new Error(r.error.code === 'PGRST202' ? 'DB 구조가 최신이 아니에요.' : r.error.message);
+            }
+            if (!r.data) throw new Error('비밀번호가 틀렸어요.');
+            setAdminToken(r.data);
+          })
+        : Promise.resolve(setAdminToken(null));
+      login.then(function () {
+        return db.from('players').upsert({ name: name, level: level, gender: gender, updated_at: new Date().toISOString() });
+      }).then(function (r) {
           busy(form, false);
           if (r.error) { $('loginErr').textContent = '입장 실패: ' + r.error.message; return; }
           $('loginErr').textContent = '';
+          $('loginPw').value = '';
           state.me = { name: name, level: level, gender: gender };
           var prev = state.players[name];
           state.players[name] = { name: name, level: level, gender: gender, can_create: !!(prev && prev.can_create) };
           saveMe(state.me);
           render();
           fetchAll();
+        }, function (err) {
+          busy(form, false);
+          $('loginErr').textContent = err.message;
+          $('loginPw').select();
         });
     });
+    // 관리자 이름을 쓰면 비밀번호 칸 보이기
+    function syncPwField() {
+      var on = $('loginName').value.trim() === ADMIN_NAME;
+      $('loginPwWrap').classList.toggle('hidden', !on);
+      if (!on) $('loginPw').value = '';
+    }
+    $('loginName').addEventListener('input', syncPwField);
+    syncPwField();
+
     $('logoutBtn').addEventListener('click', function () {
+      if (adminToken) rpc('admin_logout', {}).then(function () { setAdminToken(null); });
       state.me = null;
       state.view = 'main';
       saveMe(null);
@@ -745,6 +799,19 @@
 
     render();
     fetchAll();
+    // 저장된 관리자 토큰이 아직 유효한지 확인 (만료/비밀번호 변경 시 다시 입장)
+    if (adminToken) {
+      rpc('admin_check', {}).then(function (r) {
+        if (r.error) return; // 예전 DB 구조면 그대로 둠
+        if (!state.me || r.data !== state.me.name) {
+          setAdminToken(null);
+          if (state.me && state.me.name === ADMIN_NAME) {
+            state.me = null; saveMe(null); render();
+            showStatus('관리자 로그인이 만료됐어요. 비밀번호로 다시 입장해 주세요.');
+          }
+        }
+      });
+    }
     // 경기 시간(분) 표시와 종료 경기 숨김을 주기적으로 갱신
     setInterval(function () { if (state.me) renderGames(); }, 30e3);
   })();

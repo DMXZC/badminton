@@ -425,3 +425,112 @@ begin
 end $$;
 
 notify pgrst, 'reload schema';
+
+-- ===== 관리자 비밀번호 =====
+-- 관리자 이름과 비밀번호(해시)는 브라우저에서 읽을 수 없는 테이블에 보관.
+-- 비밀번호 설정/변경: 이 파일 전체를 실행한 *뒤*, SQL Editor 새 창에 아래 한 줄만 따로 붙여넣어 실행 (이 파일에 비밀번호를 적지 마세요):
+--   select public.set_admin_password('양승재', '여기에-비밀번호');
+-- 로그인하면 토큰을 받고, 브라우저는 모든 요청에 x-admin-token 헤더로 보냄.
+-- is_admin()은 이 토큰이 맞을 때만 true → API를 직접 호출해도 관리자를 흉내 낼 수 없음.
+create extension if not exists pgcrypto with schema extensions;
+
+create table if not exists public.app_admins (
+  name    text primary key,
+  pw_hash text not null
+);
+create table if not exists public.admin_sessions (
+  token      text primary key,
+  name       text not null,
+  expires_at timestamptz not null
+);
+alter table public.app_admins     enable row level security;
+alter table public.admin_sessions enable row level security;
+revoke all on public.app_admins, public.admin_sessions from anon, authenticated;
+
+-- SQL Editor 전용 (anon/authenticated에는 실행 권한 없음)
+create or replace function public.set_admin_password(p_name text, p_pw text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if p_pw is null or char_length(p_pw) < 4 then
+    raise exception '비밀번호는 4자 이상이어야 해요.';
+  end if;
+  insert into public.app_admins (name, pw_hash)
+  values (p_name, extensions.crypt(p_pw, extensions.gen_salt('bf')))
+  on conflict (name) do update set pw_hash = excluded.pw_hash;
+  delete from public.admin_sessions where name = p_name; -- 비밀번호 바꾸면 기존 로그인 모두 끊김
+end $$;
+revoke execute on function public.set_admin_password(text, text) from public, anon, authenticated;
+
+-- 요청 헤더의 토큰으로 로그인한 관리자 이름 (없으면 null)
+create or replace function public.admin_session_name()
+returns text language sql stable security definer set search_path = public as $$
+  select s.name from public.admin_sessions s
+   where s.token = nullif(nullif(current_setting('request.headers', true), '')::json ->> 'x-admin-token', '')
+     and s.expires_at > now();
+$$;
+
+create or replace function public.is_admin(p_name text)
+returns boolean language sql stable security definer set search_path = public as $$
+  -- 토큰이 없을 때 null이 아니라 false를 돌려줘야 'if not is_admin(..)' 검사가 제대로 막음
+  select coalesce(p_name = public.admin_session_name(), false)
+     and exists (select 1 from public.players where name = p_name and level = '초심');
+$$;
+
+-- 비밀번호 확인 → 토큰 발급 (틀리면 null). 30일 유지
+create or replace function public.admin_login(p_name text, p_pw text)
+returns text language plpgsql security definer set search_path = public as $$
+declare tok text;
+begin
+  perform pg_sleep(0.3); -- 무차별 대입 속도 늦추기
+  if not exists (select 1 from public.app_admins
+                  where name = p_name and pw_hash = extensions.crypt(coalesce(p_pw, ''), pw_hash)) then
+    return null;
+  end if;
+  delete from public.admin_sessions where expires_at <= now();
+  tok := encode(extensions.gen_random_bytes(32), 'hex');
+  insert into public.admin_sessions (token, name, expires_at) values (tok, p_name, now() + interval '30 days');
+  return tok;
+end $$;
+
+create or replace function public.admin_logout()
+returns void language sql security definer set search_path = public as $$
+  delete from public.admin_sessions
+   where token = nullif(nullif(current_setting('request.headers', true), '')::json ->> 'x-admin-token', '');
+$$;
+
+-- 로그인 화면에서 이 이름이 관리자 이름인지 (비밀번호 칸을 보여줄지)
+create or replace function public.is_admin_name(p_name text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.app_admins where name = p_name);
+$$;
+
+-- 현재 토큰이 유효한지 (앱 시작 시 확인용)
+create or replace function public.admin_check()
+returns text language sql stable security definer set search_path = public as $$
+  select public.admin_session_name();
+$$;
+
+grant execute on function public.admin_login(text, text) to anon, authenticated;
+grant execute on function public.admin_logout()          to anon, authenticated;
+grant execute on function public.is_admin_name(text)     to anon, authenticated;
+grant execute on function public.admin_check()           to anon, authenticated;
+grant execute on function public.is_admin(text)          to anon, authenticated;
+
+-- 관리자 이름은 비밀번호로 로그인한 사람만 쓸 수 있음 (다른 사람이 같은 이름으로 입장/급수 변경 불가)
+create or replace function public.players_protect_admin()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from public.app_admins a
+              where a.name = new.name or (tg_op = 'UPDATE' and a.name = old.name))
+     and public.admin_session_name() is distinct from new.name then
+    raise exception '관리자 이름은 비밀번호를 입력해야 쓸 수 있어요.' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists players_protect_admin on public.players;
+create trigger players_protect_admin
+  before insert or update on public.players
+  for each row execute function public.players_protect_admin();
+
+notify pgrst, 'reload schema';
