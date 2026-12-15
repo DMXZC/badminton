@@ -205,3 +205,52 @@ notify pgrst, 'reload schema';
 delete from public.games where status = 'finished';
 
 notify pgrst, 'reload schema';
+
+-- ===== 게임 짜기(방 만들기) 권한 =====
+-- 관리자: 이름 '양승재' + 급수 '초심'으로 입장한 사람. 관리자가 지정한 사람만 방을 만들 수 있음.
+alter table public.players add column if not exists can_create boolean not null default false;
+
+-- 일반 사용자는 이름/급수/성별만 쓸 수 있게 (권한 컬럼은 아래 관리자 함수로만 변경)
+revoke insert, update on public.players from anon, authenticated;
+grant insert (name, level, gender, updated_at) on public.players to anon, authenticated;
+grant update (name, level, gender, updated_at) on public.players to anon, authenticated;
+
+create or replace function public.is_admin(p_name text)
+returns boolean language sql stable as $$
+  select p_name = '양승재'
+     and exists (select 1 from public.players where name = p_name and level = '초심');
+$$;
+
+create or replace function public.set_can_create(p_admin text, p_name text, p_on boolean)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if not public.is_admin(p_admin) then
+    raise exception '관리자만 권한을 바꿀 수 있어요.' using errcode = 'P0001';
+  end if;
+  update public.players set can_create = coalesce(p_on, false) where name = p_name;
+  get diagnostics n = row_count;
+  return n > 0;
+end $$;
+
+revoke execute on function public.set_can_create(text, text, boolean) from public;
+grant execute on function public.is_admin(text)                       to anon, authenticated;
+grant execute on function public.set_can_create(text, text, boolean)  to anon, authenticated;
+
+-- 방 만들기는 관리자 또는 권한 받은 사람만
+create or replace function public.games_owner_can_create()
+returns trigger language plpgsql as $$
+begin
+  if public.is_admin(new.owner)
+     or exists (select 1 from public.players where name = new.owner and can_create) then
+    return new;
+  end if;
+  raise exception '방 만들기 권한이 없어요. 관리자에게 요청해 주세요.' using errcode = 'P0001';
+end $$;
+
+drop trigger if exists games_owner_can_create on public.games;
+create trigger games_owner_can_create
+  before insert on public.games
+  for each row execute function public.games_owner_can_create();
+
+notify pgrst, 'reload schema';
