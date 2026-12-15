@@ -161,7 +161,7 @@
 
     <section class="card">
       <h2>참가자 <span class="count" id="playerCount"></span></h2>
-      <div class="admin-hint hidden" id="assignHint">관리자: 이름을 방의 빈 자리로 끌어다 놓거나, 이름을 눌러 고른 뒤 빈 자리를 누르세요.</div>
+      <div class="admin-hint hidden" id="assignHint">관리자: 이름을 방의 자리로 끌어다 놓거나, 이름을 눌러 고른 뒤 자리를 누르세요. 사람이 있는 자리에 놓으면 교체, ×는 빼기예요.</div>
       <div class="players" id="players"></div>
     </section>
   </main>
@@ -435,7 +435,8 @@
         return;
       } else if (act === 'kick') {
         var si = +btn.dataset.slot, who = g.slots[si];
-        if (!isAdmin() || g.status !== 'open' || !who || !confirm(roomName(g) + '에서 ' + who + '님을 뺄까요?')) return;
+        if (!isAdmin() || g.status === 'finished' || !who) return;
+        if (!confirm(roomName(g) + '에서 ' + who + '님을 뺄까요?' + (g.status !== 'open' ? '\n(4명이 안 되므로 모집중으로 돌아가요)' : ''))) return;
         req = rpc('admin_set_slot', { p_admin: me, p_id: g.id, p_slot: si, p_name: null }).then(function (r) {
           if (r.error) return r.error.code === 'P0001' ? showStatus(r.error.message) : dbError(r.error, '빼기');
           if (!r.data) showStatus('방 상태가 이미 바뀌었어요.');
@@ -474,9 +475,11 @@
     function assign(gid, slot, name) {
       var g = state.games.find(function (x) { return x.id === gid; });
       state.picked = null;
-      if (!isAdmin() || !g || g.status !== 'open' || g.slots[slot] || !state.players[name]) { render(); return; }
+      if (!isAdmin() || !g || g.status === 'finished' || !state.players[name]) { render(); return; }
       var cur = roomOf(name);
       if (cur) { showStatus(name + '님은 이미 ' + roomName(cur) + '에 있어요.'); render(); return; }
+      var old = g.slots[slot];
+      if (old && !confirm(roomName(g) + ' ' + old + '님 자리에 ' + name + '님을 넣을까요?')) { render(); return; }
       g.slots[slot] = name; // 바로 보이게 (실패하면 다시 불러올 때 되돌아감)
       render();
       rpc('admin_set_slot', { p_admin: state.me.name, p_id: g.id, p_slot: slot, p_name: name }).then(function (r) {
@@ -484,7 +487,7 @@
           if (r.error.code === 'P0001') showStatus(r.error.message);
           else if (r.error.code === '23514') showStatus(name + '님은 이미 이 방에 있어요.');
           else dbError(r.error, '자리 배정');
-        } else if (!r.data) showStatus('그 자리가 방금 찼거나 방이 확정됐어요.');
+        } else if (!r.data) showStatus('방이 이미 끝났거나 없어졌어요.');
         fetchAll();
       });
     }
@@ -580,21 +583,25 @@
     // ---------- 렌더링 ----------
     function slotHtml(g, i) {
       var name = g.slots[i];
-      var admin = isAdmin() && g.status === 'open';
+      var admin = isAdmin() && g.status !== 'finished';
+      var drop = admin ? ' data-drop data-id="' + g.id + '" data-slot="' + i + '"' : '';
+      if (name && admin && state.picked && state.picked !== name) {
+        return '<button type="button" class="slot filled ghost pick-target" data-act="assign"' + drop + '>' +
+          badge(levelOf(name)) + esc(name) + ' → ' + esc(state.picked) + '</button>';
+      }
       if (name) {
         var mine = name === state.me.name;
-        return '<div class="slot filled"' + (mine ? ' style="border-color:var(--green)"' : '') + '>' +
+        return '<div class="slot filled"' + drop + (mine ? ' style="border-color:var(--green)"' : '') + '>' +
           badge(levelOf(name)) + esc(name) + (mine ? ' <span class="tag">나</span>' : '') +
           (admin ? '<button type="button" class="kick" data-act="kick" data-id="' + g.id + '" data-slot="' + i + '" title="빼기" aria-label="' + esc(name) + ' 빼기">×</button>' : '') +
           '</div>';
       }
-      var drop = admin ? ' data-drop data-id="' + g.id + '" data-slot="' + i + '"' : '';
       if (admin && state.picked) {
         return '<button type="button" class="slot empty ghost pick-target" data-act="assign"' + drop + '>+ ' + esc(state.picked) + ' 넣기</button>';
       }
       var canTake = isAdmin() && g.status === 'open' && !myRoom() && canJoinLevel(g, state.me.level);
       if (admin) {
-        return canTake
+        return canTake && g.status === 'open'
           ? '<button type="button" class="slot empty ghost" data-act="join"' + drop + '>+ 자리 잡기</button>'
           : '<div class="slot empty"' + drop + '>여기로 끌어 놓기</div>';
       }
