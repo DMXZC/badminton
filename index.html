@@ -17,97 +17,181 @@
   <meta name="theme-color" content="#1f8a5b">
   <style>
     :root {
-      --bg:#f4f7f5; --card:#fff; --ink:#1c2b24; --muted:#6b7b73; --line:#dfe7e2;
-      --green:#1f8a5b; --green-d:#166b46; --amber:#e6a100; --red:#d64545; --blue:#2f6fdb;
+      --bg:#f3f5f4; --card:#fff; --ink:#18231e; --muted:#6b7973; --faint:#9aa7a1; --line:#e3e9e6; --soft:#f6f8f7;
+      --green:#1f8a5b; --green-d:#166b46; --green-l:#e7f4ed; --amber:#b07800; --amber-l:#fff5da;
+      --red:#d64545; --red-l:#fdecec; --blue:#2f6fdb; --blue-l:#e8f0fd;
+      --radius:14px; --shadow:0 1px 2px rgba(16,40,28,.05), 0 2px 8px rgba(16,40,28,.04);
     }
     * { box-sizing:border-box; }
-    body { margin:0; font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; background:var(--bg); color:var(--ink); }
-    header { background:var(--green); color:#fff; padding:14px 16px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
-    header h1 { font-size:18px; margin:0; }
-    header .me { font-size:13px; display:flex; align-items:center; gap:8px; }
-    main { max-width:900px; margin:0 auto; padding:16px; display:grid; gap:16px; }
-    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
-    h2 { font-size:16px; margin:0 0 12px; display:flex; align-items:center; justify-content:space-between; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;
+      background:var(--bg); color:var(--ink); line-height:1.45; -webkit-font-smoothing:antialiased; }
+
+    /* 헤더 */
+    header { position:sticky; top:0; z-index:10; background:rgba(255,255,255,.92); backdrop-filter:saturate(1.4) blur(8px);
+      border-bottom:1px solid var(--line); }
+    .bar { max-width:960px; margin:0 auto; padding:10px 16px; display:flex; align-items:center; justify-content:space-between; gap:10px; }
+    header h1 { font-size:17px; margin:0; font-weight:800; letter-spacing:-.02em; white-space:nowrap; }
+    header h1 span { color:var(--green); }
+    header .me { display:flex; align-items:center; gap:6px; min-width:0; }
+    header .who { display:flex; align-items:center; gap:6px; font-size:14px; min-width:0; }
+    header .who strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    header .me button { padding:6px 10px; font-size:12px; border-radius:8px; white-space:nowrap; }
+
+    main { max-width:960px; margin:0 auto; padding:16px; display:grid; gap:14px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:16px; box-shadow:var(--shadow); }
+    h2 { font-size:15px; font-weight:700; margin:0; display:flex; align-items:center; gap:8px; }
+    .head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+
+    /* 폼 */
     label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
-    input, select { width:100%; padding:10px; border:1px solid var(--line); border-radius:8px; font-size:15px; background:#fff; }
-    .row { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); }
-    button { border:0; border-radius:8px; padding:10px 14px; font-size:14px; font-weight:600; cursor:pointer; background:var(--green); color:#fff; }
+    input, select { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:10px; font:inherit; font-size:15px; background:#fff; color:var(--ink); }
+    input:focus, select:focus { outline:none; border-color:var(--green); box-shadow:0 0 0 3px var(--green-l); }
+    button { border:0; border-radius:10px; padding:9px 14px; font:inherit; font-size:14px; font-weight:700; cursor:pointer;
+      background:var(--green); color:#fff; transition:background .12s, transform .05s; }
     button:hover { background:var(--green-d); }
-    button.ghost { background:#eef3f0; color:var(--ink); }
-    button.ghost:hover { background:#e1e9e4; }
-    button.danger { background:var(--red); }
+    button:active { transform:translateY(1px); }
+    button.ghost { background:var(--soft); color:var(--ink); box-shadow:inset 0 0 0 1px var(--line); }
+    button.ghost:hover { background:#edf2ef; }
+    button.danger { background:var(--red-l); color:var(--red); }
+    button.danger:hover { background:#fadada; }
     button:disabled { opacity:.45; cursor:not-allowed; }
-    .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:700; color:#fff; background:#888; }
-    .lv-S{background:#8e44ad}.lv-A{background:#d64545}.lv-B{background:#e67e22}.lv-C{background:#2f6fdb}.lv-D{background:#1f8a5b}.lv-초심{background:#7f8c8d}
-    .games { display:grid; gap:12px; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); }
-    .game { border:1px solid var(--line); border-radius:10px; padding:12px; display:grid; gap:8px; }
-    .game.full { background:#f1f8f4; border-color:#b9dcc9; }
-    .game .top { display:flex; justify-content:space-between; align-items:center; font-weight:700; }
-    .tag { font-size:12px; padding:2px 8px; border-radius:6px; background:#eef3f0; color:var(--muted); }
-    .tag.open { background:#fff4d6; color:#8a6400; } .tag.full { background:#d6f0e0; color:#166b46; }
-    .meta { font-size:13px; color:var(--muted); display:flex; flex-wrap:wrap; gap:6px 12px; }
-    .slots { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
-    .slot { border:1px dashed var(--line); border-radius:8px; padding:8px; font-size:14px; min-height:38px; display:flex; align-items:center; gap:6px; }
-    .slot.filled { border-style:solid; background:#fafcfb; }
-    .slot.empty { color:#aab6b0; justify-content:center; }
-    .actions { display:flex; gap:6px; justify-content:flex-end; }
-    .players { display:flex; flex-wrap:wrap; gap:6px; }
-    .chip { display:flex; align-items:center; gap:6px; border:1px solid var(--line); border-radius:999px; padding:4px 10px 4px 6px; font-size:13px; }
-    .chip.me { border-color:var(--green); background:#eaf6f0; }
-    .empty-msg { color:var(--muted); font-size:14px; padding:8px 0; }
-    .login { max-width:420px; margin:40px auto; }
-    .hidden { display:none !important; }
-    .status { max-width:868px; margin:12px auto 0; width:calc(100% - 32px); padding:10px 14px; border-radius:8px; background:#fff4d6; color:#8a6400; font-size:14px; }
-    header .me button { padding:6px 10px; font-size:12px; }
-    .vs { grid-column:1 / -1; text-align:center; font-size:11px; color:var(--muted); font-weight:700; letter-spacing:.1em; }
-    .count { font-size:12px; color:var(--muted); font-weight:400; }
+    .stack { display:grid; gap:12px; }
     .err { color:var(--red); font-size:13px; }
     .err:empty { display:none; }
-    .login { width:calc(100% - 32px); }
-    .stack { display:grid; gap:12px; }
-    .filters { display:flex; gap:6px; flex-wrap:wrap; }
-    .filters button.on { background:var(--green); color:#fff; }
-    .tag.play { background:#dce8fb; color:#1d4fa8; }
-    .game.st-waiting { background:#f1f8f4; border-color:#b9dcc9; }
-    .game.st-playing { background:#f2f6fd; border-color:#b7cdf3; }
-    .game.st-finished { opacity:.6; }
-    .court { display:flex; align-items:center; gap:6px; margin:0 auto 0 0; font-size:13px; color:var(--ink); white-space:nowrap; }
-    .court select { width:auto; padding:6px 8px; font-size:14px; }
-    .actions { align-items:center; flex-wrap:wrap; }
-    .admin-list { display:grid; gap:6px; margin-top:12px; }
-    .admin-row { display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:8px; padding:8px 10px; font-size:14px; }
-    .admin-row.on { border-color:#b9dcc9; background:#f1f8f4; }
-    .admin-row .name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .admin-row label { display:flex; align-items:center; gap:6px; margin:0; font-size:13px; color:var(--ink); cursor:pointer; }
-    .admin-row input { width:auto; }
+
+    .login { max-width:400px; width:calc(100% - 32px); margin:48px auto; padding:24px; }
+    .login h2 { font-size:18px; margin-bottom:4px; }
+    .login .sub { font-size:13px; color:var(--muted); margin:0 0 18px; }
+    .login button[type=submit] { padding:12px; font-size:15px; margin-top:4px; }
+
+    /* 방 만들기: 한 줄 */
+    .create { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .create h2 { margin-right:auto; }
+    .create select { width:auto; min-width:130px; padding:8px 10px; font-size:14px; }
+    .check { display:flex; align-items:center; gap:6px; margin:0; font-size:13px; color:var(--ink); cursor:pointer; white-space:nowrap; }
+    .check input { width:16px; height:16px; margin:0; accent-color:var(--green); }
+
+    /* 필터: 세그먼트, 좁으면 가로 스크롤 */
+    .filters { display:flex; gap:2px; padding:3px; background:var(--soft); border:1px solid var(--line); border-radius:10px;
+      overflow-x:auto; scrollbar-width:none; max-width:100%; }
+    .filters::-webkit-scrollbar { display:none; }
+    .filters button { background:transparent; color:var(--muted); box-shadow:none; padding:6px 11px; font-size:13px; border-radius:8px; white-space:nowrap; }
+    .filters button:hover { background:#eaf0ec; color:var(--ink); }
+    .filters button.on { background:#fff; color:var(--ink); box-shadow:0 1px 2px rgba(0,0,0,.08); }
+    .note { font-size:12px; color:var(--muted); margin:-4px 0 12px; }
+
+    /* 급수 배지 */
+    .badge { display:inline-flex; align-items:center; justify-content:center; min-width:22px; height:20px; padding:0 6px; border-radius:6px;
+      font-size:11px; font-weight:800; color:#fff; background:#888; white-space:nowrap; flex:none; }
+    .lv-S{background:#8e44ad}.lv-A{background:#d64545}.lv-B{background:#e67e22}.lv-C{background:#2f6fdb}.lv-D{background:#1f8a5b}.lv-초심{background:#8a9692}
+
+    /* 방 카드 */
+    .games { display:grid; gap:12px; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); }
+    .game { position:relative; border:1px solid var(--line); border-radius:12px; padding:12px 12px 10px; display:grid; gap:10px; background:#fff; overflow:hidden; }
+    .game::before { content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--amber); }
+    .game.st-waiting::before { background:var(--green); }
+    .game.st-playing::before { background:var(--blue); }
+    .game.st-finished { opacity:.55; }
+    .game.st-finished::before { background:var(--faint); }
+    .game .top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .game .top b { font-size:16px; font-weight:800; letter-spacing:-.01em; }
+    .game .sub { font-size:12px; color:var(--muted); margin-top:1px; }
+    .tag { font-size:12px; font-weight:700; padding:3px 9px; border-radius:999px; background:var(--soft); color:var(--muted); white-space:nowrap; }
+    .tag.open { background:var(--amber-l); color:var(--amber); }
+    .tag.full { background:var(--green-l); color:var(--green-d); }
+    .tag.play { background:var(--blue-l); color:#1d4fa8; }
     .tag.admin { background:#efe3f6; color:#6c2d8c; }
+    .meta { font-size:12px; color:var(--muted); display:flex; flex-wrap:wrap; gap:4px 10px; }
+    .game .info { font-size:12px; color:var(--muted); }
+    .game .timer { font-size:13px; color:#1d4fa8; font-weight:700; }
+
+    .slots { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+    .slot { border:1px dashed #d4ddd8; border-radius:10px; padding:7px 8px; font-size:14px; min-height:38px; min-width:0;
+      display:flex; align-items:center; gap:6px; background:transparent; color:var(--ink); font-weight:500; }
+    .slot .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; }
+    .slot.filled { border-style:solid; border-color:var(--line); background:var(--soft); }
+    .slot.mine { border-color:var(--green); background:var(--green-l); }
+    .slot.empty { color:var(--faint); justify-content:center; font-size:13px; }
+    button.slot { box-shadow:none; }
+    button.slot.empty:hover { border-color:var(--green); color:var(--green); background:var(--green-l); }
+    .vs { grid-column:1 / -1; display:flex; align-items:center; gap:8px; font-size:10px; color:var(--faint); font-weight:800; letter-spacing:.15em; margin:-2px 0; }
+    .vs::before, .vs::after { content:""; flex:1; height:1px; background:var(--line); }
+    .slot.mine .nm { font-weight:700; color:var(--green-d); }
+
+    .actions { display:flex; gap:6px; justify-content:flex-end; align-items:center; flex-wrap:wrap;
+      border-top:1px solid var(--line); padding-top:10px; margin:0 -12px; padding-left:12px; padding-right:12px; }
+    .actions button { padding:7px 12px; font-size:13px; }
+    .court { display:flex; align-items:center; gap:6px; margin:0 auto 0 0; font-size:12px; color:var(--muted); white-space:nowrap; }
+    .court select { width:auto; padding:5px 8px; font-size:13px; border-radius:8px; }
+    .court select:disabled { background:var(--soft); color:var(--faint); }
+
+    /* 참가자 */
+    .count { font-size:12px; color:var(--muted); font-weight:500; }
+    .players { display:flex; flex-wrap:wrap; gap:6px; }
+    .chip { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); border-radius:999px; padding:4px 10px 4px 5px; font-size:13px; background:#fff; }
+    .chip .g { font-size:11px; color:var(--faint); }
+    .chip.me { border-color:var(--green); background:var(--green-l); }
     .chip[draggable="true"] { cursor:grab; user-select:none; -webkit-user-select:none; }
     .chip[draggable="true"]:hover { border-color:var(--green); }
-    .chip.picked { border-color:var(--blue); background:#e8f0fd; box-shadow:0 0 0 2px #b7cdf3; }
-    .chip.busy { opacity:.5; }
-    .chip .room { font-size:11px; color:var(--muted); }
-    .slot.drop-over { border-color:var(--blue) !important; border-style:solid; background:#e8f0fd; color:var(--blue); }
-    .slot.pick-target { border-color:var(--blue); color:var(--blue); }
-    .slot .kick { margin-left:auto; padding:0 6px; font-size:14px; line-height:20px; background:transparent; color:var(--muted); }
-    .slot .kick:hover { background:#fde8e8; color:var(--red); }
-    .admin-hint { font-size:12px; color:var(--muted); margin:-6px 0 10px; }
+    .chip.picked { border-color:var(--blue); background:var(--blue-l); box-shadow:0 0 0 2px #b7cdf3; }
+    .chip.busy { background:var(--soft); color:var(--muted); }
+    .chip.busy .badge { opacity:.55; }
+    .chip .room { font-size:11px; color:var(--muted); background:#fff; border:1px solid var(--line); border-radius:999px; padding:0 6px; }
+    .empty-msg { color:var(--muted); font-size:14px; padding:16px 0; text-align:center; }
+
+    /* 관리자 자리 배정 */
+    .slot.drop-over { border-color:var(--blue) !important; border-style:solid; background:var(--blue-l); color:var(--blue); }
+    .slot.pick-target { border-color:var(--blue); color:var(--blue); background:var(--blue-l); }
+    .slot .kick { margin-left:auto; flex:none; width:22px; height:22px; padding:0; font-size:15px; line-height:22px; border-radius:6px;
+      background:transparent; color:var(--faint); box-shadow:none; }
+    .slot .kick:hover { background:var(--red-l); color:var(--red); }
+    .admin-hint { font-size:12px; color:var(--muted); background:var(--soft); border-radius:8px; padding:8px 10px; margin:0 0 12px; }
+
+    /* 관리자 페이지 */
+    .admin-list { display:grid; gap:6px; margin-top:12px; }
+    .admin-row { display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:10px; padding:8px 10px; font-size:14px; }
+    .admin-row.on { border-color:#b9dcc9; background:var(--green-l); }
+    .admin-row .name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .admin-row label { display:flex; align-items:center; gap:6px; margin:0; font-size:13px; color:var(--ink); cursor:pointer; }
+    .admin-row input { width:16px; height:16px; accent-color:var(--green); }
+
+    .status { max-width:928px; margin:12px auto 0; width:calc(100% - 32px); padding:10px 14px; border-radius:10px;
+      background:var(--amber-l); color:#7a5600; font-size:14px; border:1px solid #f3e2b0; }
+    .hidden { display:none !important; }
+
+    @media (max-width:560px) {
+      main { padding:12px; gap:12px; }
+      .card { padding:14px; border-radius:12px; }
+      header h1 { font-size:16px; }
+      header h1 span { display:none; }
+      .bar { padding:8px 12px; }
+      header .who { font-size:13px; }
+      header .who strong { max-width:6em; }
+      header .me button { padding:5px 8px; }
+      .create h2 { width:100%; }
+      .head .filters { width:100%; }
+      .filters button { flex:1; }
+      .create select { flex:1; }
+    }
   </style>
 </head>
 
 <body>
   <header>
-    <h1>🏸 배드민턴 경기 잡기</h1>
-    <div class="me hidden" id="meBox">
-      <span id="meBadge" class="badge"></span>
-      <strong id="meName"></strong>
-      <button class="ghost hidden" id="adminBtn" type="button">관리자 페이지</button>
-      <button class="ghost" id="logoutBtn" type="button">로그아웃</button>
+    <div class="bar">
+      <h1>🏸 <span>배드민턴</span> 경기 잡기</h1>
+      <div class="me hidden" id="meBox">
+        <span class="who"><span id="meBadge" class="badge"></span><strong id="meName"></strong></span>
+        <button class="ghost hidden" id="adminBtn" type="button">관리자 페이지</button>
+        <button class="ghost" id="logoutBtn" type="button">로그아웃</button>
+      </div>
     </div>
   </header>
 
   <!-- 로그인 -->
   <section class="card login hidden" id="loginView">
     <h2>입장하기</h2>
+    <p class="sub">이름과 급수를 입력하면 바로 시작할 수 있어요.</p>
     <form id="loginForm" class="stack" autocomplete="off">
       <div>
         <label for="loginName">이름</label>
@@ -135,36 +219,33 @@
 
   <main class="hidden" id="appView">
     <section class="card hidden" id="createCard">
-      <h2>방 만들기</h2>
-      <form id="gameForm" class="stack">
-        <div class="row">
-          <div><label for="gLevel">급수 제한</label>
-            <select id="gLevel"><option value="">제한 없음</option></select></div>
-        </div>
-        <div class="actions">
-          <label id="gJoinWrap" style="display:flex;align-items:center;gap:6px;margin:0 auto 0 0;font-size:13px;color:var(--ink)">
-            <input type="checkbox" id="gJoin" checked style="width:auto"> 나도 참가
-          </label>
-          <button type="submit">방 만들기</button>
-        </div>
-        <div class="err" id="gameErr"></div>
+      <form id="gameForm" class="create">
+        <h2>방 만들기</h2>
+        <select id="gLevel" aria-label="급수 제한"><option value="">급수 제한 없음</option></select>
+        <label id="gJoinWrap" class="check"><input type="checkbox" id="gJoin" checked> 나도 참가</label>
+        <button type="submit">+ 방 만들기</button>
       </form>
+      <div class="err" id="gameErr" style="margin-top:8px"></div>
     </section>
 
     <section class="card">
-      <h2>방 목록 <span class="filters" id="filters">
-        <button type="button" class="ghost on" data-f="all">전체</button>
-        <button type="button" class="ghost" data-f="open">모집중</button>
-        <button type="button" class="ghost" data-f="waiting">경기대기</button>
-        <button type="button" class="ghost" data-f="playing">경기중</button>
-        <button type="button" class="ghost" data-f="mine">내 경기</button>
-      </span></h2>
+      <div class="head">
+        <h2>방 목록 <span class="count" id="gameCount"></span></h2>
+        <div class="filters" id="filters">
+          <button type="button" class="on" data-f="all">전체</button>
+          <button type="button" data-f="open">모집중</button>
+          <button type="button" data-f="waiting">경기대기</button>
+          <button type="button" data-f="playing">경기중</button>
+          <button type="button" data-f="mine">내 경기</button>
+        </div>
+      </div>
+      <div class="note hidden" id="listNote">자리는 관리자나 게임 짜기 권한이 있는 사람이 배정해요.</div>
       <div class="games" id="games"></div>
       <div class="empty-msg hidden" id="gamesEmpty">표시할 경기가 없어요. 위에서 경기를 만들어 보세요.</div>
     </section>
 
     <section class="card">
-      <h2>참가자 <span class="count" id="playerCount"></span></h2>
+      <div class="head"><h2>참가자 <span class="count" id="playerCount"></span></h2></div>
       <div class="admin-hint hidden" id="assignHint">자리 배정: 이름을 방의 자리로 끌어다 놓거나, 이름을 눌러 고른 뒤 자리를 누르세요. 사람이 있는 자리에 놓으면 교체, ×는 빼기예요.</div>
       <div class="players" id="players"></div>
     </section>
@@ -173,7 +254,7 @@
   <!-- 관리자 페이지 -->
   <main class="hidden" id="adminView">
     <section class="card">
-      <h2>게임 짜기 권한 <span class="count" id="adminCount"></span></h2>
+      <div class="head" style="margin-bottom:6px"><h2>게임 짜기 권한 <span class="count" id="adminCount"></span></h2></div>
       <div class="meta">체크한 사람만 방을 만들고 모든 방에 사람을 넣고 뺄 수 있어요. 관리자는 항상 할 수 있어요.</div>
       <div style="margin-top:12px"><input id="adminSearch" placeholder="이름 검색" autocomplete="off"></div>
       <div class="admin-list" id="adminList"></div>
@@ -279,7 +360,6 @@
     }
     // 자리 배정(사람 넣기/빼기) 권한: 방 만들기 권한과 같음 (관리자 + 권한 받은 사람), 모든 방에 적용
     function canAssign() { return canCreate(); }
-    function roomName(g) { return g.no != null ? g.no + '번 방' : '다른 방'; }
     function fromRow(r) {
       return {
         id: r.id, no: r.room_no, level: r.level || '', owner: r.owner,
@@ -303,11 +383,15 @@
       if (code === 'PGRST205' || code === 'PGRST202' || code === '42703' || code === 'PGRST204') {
         return showStatus(SCHEMA_MSG, true);
       }
+      showStatus(what + ' 실패: ' + friendlyMsg(err));
+    }
+    // 네트워크 오류(Failed to fetch 등)는 알아보기 쉬운 말로
+    function friendlyMsg(err) {
       var msg = (err && err.message) || '알 수 없는 오류';
-      if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) {
+      if (/Failed to fetch|NetworkError|Load failed|FetchError/i.test(msg)) {
         msg = '서버에 연결하지 못했어요. 인터넷 연결을 확인하고, 광고 차단기·보안 프로그램·회사/학교 네트워크가 막고 있지 않은지 확인해 주세요.';
       }
-      showStatus(what + ' 실패: ' + msg);
+      return msg;
     }
 
     // ---------- DB ----------
@@ -354,7 +438,7 @@
     // ---------- 초기 select 채우기 ----------
     LEVELS.forEach(function (lv) {
       $('loginLevel').insertAdjacentHTML('beforeend', '<option value="' + lv + '">' + lv + '</option>');
-      $('gLevel').insertAdjacentHTML('beforeend', '<option value="' + lv + '">' + lv + ' 이상</option>');
+      $('gLevel').insertAdjacentHTML('beforeend', '<option value="' + lv + '">' + lv + '급 이상</option>');
     });
     $('loginLevel').value = 'C';
 
@@ -374,7 +458,7 @@
         ? rpc('admin_login', { p_name: name, p_pw: pw }).then(function (r) {
             if (r.error) {
               if (r.error.code === 'PGRST202') showStatus(SCHEMA_MSG, true);
-              throw new Error(r.error.code === 'PGRST202' ? 'DB 구조가 최신이 아니에요.' : r.error.message);
+              throw new Error(r.error.code === 'PGRST202' ? 'DB 구조가 최신이 아니에요.' : friendlyMsg(r.error));
             }
             if (!r.data) throw new Error('비밀번호가 틀렸어요.');
             setAdminToken(r.data);
@@ -384,7 +468,7 @@
         return db.from('players').upsert({ name: name, level: level, gender: gender, updated_at: new Date().toISOString() });
       }).then(function (r) {
           busy(form, false);
-          if (r.error) { $('loginErr').textContent = '입장 실패: ' + r.error.message; return; }
+          if (r.error) { $('loginErr').textContent = '입장 실패: ' + friendlyMsg(r.error); return; }
           $('loginErr').textContent = '';
           $('loginPw').value = '';
           state.me = { name: name, level: level, gender: gender };
@@ -424,7 +508,7 @@
       if (!canCreate()) { err.textContent = '방 만들기 권한이 없어요. 관리자에게 요청해 주세요.'; return; }
       var mine = myRoom();
       if (join && mine) {
-        err.textContent = '이미 ' + roomName(mine) + '에 참가 중이에요. 나간 뒤에 참가하거나 "나도 참가"를 꺼 주세요.'; return;
+        err.textContent = '이미 다른 방에 참가 중이에요. 나간 뒤에 참가하거나 "나도 참가"를 꺼 주세요.'; return;
       }
       if (join && !canJoinLevel({ level: level }, state.me.level)) {
         err.textContent = '내 급수로는 이 제한에 참가할 수 없어요. "나도 참가"를 끄거나 제한을 바꿔 주세요.'; return;
@@ -466,7 +550,7 @@
         var idx = btn.dataset.slot != null ? +btn.dataset.slot : g.slots.indexOf(null);
         if (idx < 0 || g.slots[idx] || g.slots.indexOf(me) >= 0 || !canJoinLevel(g, state.me.level)) return;
         var cur = myRoom();
-        if (cur) { showStatus('이미 ' + roomName(cur) + '에 참가 중이에요. 나간 뒤에 다른 방에 들어갈 수 있어요.'); return; }
+        if (cur) { showStatus('이미 다른 방에 참가 중이에요. 나간 뒤에 들어갈 수 있어요.'); return; }
         req = rpc('join_game', { p_id: g.id, p_slot: idx, p_name: me }).then(function (r) {
           if (r.error) {
             if (r.error.code === '23514') return showStatus('이미 이 방에 참가 중이에요.');
@@ -481,7 +565,7 @@
           if (r.error) dbError(r.error, '나가기');
         });
       } else if (act === 'delete') {
-        if (g.owner !== me || !confirm(g.no + '번 방을 삭제할까요?')) return;
+        if (g.owner !== me || !confirm('이 방을 삭제할까요?')) return;
         req = rpc('delete_game', { p_id: g.id, p_name: me }).then(function (r) {
           if (r.error) dbError(r.error, '삭제');
         });
@@ -499,7 +583,7 @@
       } else if (act === 'kick') {
         var si = +btn.dataset.slot, who = g.slots[si];
         if (!canAssign() || g.status === 'finished' || !who) return;
-        if (!confirm(roomName(g) + '에서 ' + who + '님을 뺄까요?' + (g.status !== 'open' ? '\n(4명이 안 되므로 모집중으로 돌아가요)' : ''))) return;
+        if (!confirm(who + '님을 이 방에서 뺄까요?' + (g.status !== 'open' ? '\n(4명이 안 되므로 모집중으로 돌아가요)' : ''))) return;
         req = rpc('admin_set_slot', { p_admin: me, p_id: g.id, p_slot: si, p_name: null }).then(function (r) {
           if (r.error) return r.error.code === 'P0001' ? showStatus(r.error.message) : dbError(r.error, '빼기');
           if (!r.data) showStatus('방 상태가 이미 바뀌었어요.');
@@ -540,9 +624,9 @@
       state.picked = null;
       if (!canAssign() || !g || g.status === 'finished' || !state.players[name]) { render(); return; }
       var cur = roomOf(name);
-      if (cur) { showStatus(name + '님은 이미 ' + roomName(cur) + '에 있어요.'); render(); return; }
+      if (cur) { showStatus(name + '님은 이미 다른 방에 있어요.'); render(); return; }
       var old = g.slots[slot];
-      if (old && !confirm(roomName(g) + ' ' + old + '님 자리에 ' + name + '님을 넣을까요?')) { render(); return; }
+      if (old && !confirm(old + '님 자리에 ' + name + '님을 넣을까요?')) { render(); return; }
       g.slots[slot] = name; // 바로 보이게 (실패하면 다시 불러올 때 되돌아감)
       render();
       rpc('admin_set_slot', { p_admin: state.me.name, p_id: g.id, p_slot: slot, p_name: name }).then(function (r) {
@@ -650,12 +734,12 @@
       var drop = admin ? ' data-drop data-id="' + g.id + '" data-slot="' + i + '"' : '';
       if (name && admin && state.picked && state.picked !== name) {
         return '<button type="button" class="slot filled ghost pick-target" data-act="assign"' + drop + '>' +
-          badge(levelOf(name)) + esc(name) + ' → ' + esc(state.picked) + '</button>';
+          badge(levelOf(name)) + '<span class="nm">' + esc(name) + ' → ' + esc(state.picked) + '</span></button>';
       }
       if (name) {
         var mine = name === state.me.name;
-        return '<div class="slot filled"' + drop + (mine ? ' style="border-color:var(--green)"' : '') + '>' +
-          badge(levelOf(name)) + esc(name) + (mine ? ' <span class="tag">나</span>' : '') +
+        return '<div class="slot filled' + (mine ? ' mine' : '') + '"' + drop + '>' +
+          badge(levelOf(name)) + '<span class="nm">' + esc(name) + '</span>' +
           (admin ? '<button type="button" class="kick" data-act="kick" data-id="' + g.id + '" data-slot="' + i + '" title="빼기" aria-label="' + esc(name) + ' 빼기">×</button>' : '') +
           '</div>';
       }
@@ -691,16 +775,13 @@
         if (adm && joined) actions += btnHtml(g, 'leave', '나가기', 'ghost');
         else if (adm && !full && !blocked && !other) actions += btnHtml(g, 'join', '참가');
         if (full && !member) info = '4명이 다 찼어요. 참가자가 대기 확정을 누르면 경기대기로 넘어가요.';
-        else if (!adm) info = full ? '' : '자리는 관리자나 게임 짜기 권한이 있는 사람이 배정해요.';
-        else if (!full && other) info = '이미 ' + roomName(other) + '에 참가 중이라 들어갈 수 없어요.';
-        else if (blocked && !joined) info = '내 급수로는 참가할 수 없는 방이에요.';
       } else if (g.status === 'waiting') {
         tag = '<span class="tag full">경기대기</span>';
         info = '확정됐어요. 코트가 비면 경기 시작을 눌러 주세요.';
         if (member) actions += btnHtml(g, 'unconfirm', '확정 취소', 'ghost') + btnHtml(g, 'start', '경기 시작');
       } else if (g.status === 'playing') {
         tag = '<span class="tag play">경기중</span>';
-        info = '⏱ ' + hm(g.startedAt) + ' 시작 · ' + mins(g.startedAt) + '분째';
+        info = '<span class="timer">⏱ ' + mins(g.startedAt) + '분째</span> · ' + hm(g.startedAt) + ' 시작';
         if (member) actions += btnHtml(g, 'finish', '경기 종료', 'danger');
       } else {
         tag = '<span class="tag">종료</span>';
@@ -714,15 +795,13 @@
       for (var c = 1; c <= 9; c++) opts += '<option value="' + c + '"' + (g.court === c ? ' selected' : '') + '>' + c + '</option>';
       var court = '<label class="court"><select data-court data-id="' + g.id + '"' +
         (member && g.status !== 'finished' ? '' : ' disabled') + ' aria-label="콕 대기 코트">' + opts + '</select>' +
-        '<span>콕 대기 코트</span></label>';
+        '<span>대기 코트</span></label>';
 
       return '<div class="game st-' + g.status + '">' +
-        '<div class="top"><span>' + esc(g.no != null ? g.no + '번 방' : '방') + '</span>' + tag + '</div>' +
-        '<div class="meta"><span>🎯 ' + (g.level ? esc(g.level) + ' 이상' : '급수 무관') + '</span>' +
-          '<span>👤 ' + esc(g.owner) + '</span></div>' +
+        '<div class="top"><b>' + (g.level ? esc(g.level) + '급 이상' : '급수 무관') + '</b>' + tag + '</div>' +
         '<div class="slots">' + slotHtml(g, 0) + slotHtml(g, 1) +
           '<div class="vs">VS</div>' + slotHtml(g, 2) + slotHtml(g, 3) + '</div>' +
-        (info ? '<div class="meta">' + info + '</div>' : '') +
+        (info ? '<div class="info">' + info + '</div>' : '') +
         '<div class="actions">' + court + actions + '</div>' +
       '</div>';
     }
@@ -749,6 +828,8 @@
         return (ORDER[a.status] - ORDER[b.status]) || ((a.no || 0) - (b.no || 0));
       });
       $('games').innerHTML = list.map(gameHtml).join('');
+      $('gameCount').textContent = state.loaded ? list.length + '개' : '';
+      $('listNote').classList.toggle('hidden', canAssign());
       $('gamesEmpty').textContent = !state.loaded ? '불러오는 중…' :
         canCreate() ? '표시할 방이 없어요. 위에서 방을 만들어 보세요.' : '표시할 방이 없어요.';
       $('gamesEmpty').classList.toggle('hidden', list.length > 0);
@@ -770,8 +851,8 @@
         var cls = 'chip' + (n === state.me.name ? ' me' : '') + (room && admin ? ' busy' : '') + (state.picked === n ? ' picked' : '');
         return '<span class="' + cls + '"' + (drag ? ' draggable="true" data-name="' + esc(n) + '" role="button" tabindex="0"' : '') + '>' +
           badge(levelOf(n)) + esc(n) +
-          (p.gender ? ' <span class="count">' + esc(p.gender) + '</span>' : '') +
-          (room && admin ? ' <span class="room">' + esc(roomName(room)) + '</span>' : '') + '</span>';
+          (p.gender ? '<span class="g">' + esc(p.gender) + '</span>' : '') +
+          (room && admin ? ' <span class="room">참가 중</span>' : '') + '</span>';
       }).join('') : '<div class="empty-msg">아직 참가자가 없어요.</div>';
     }
 
@@ -788,7 +869,7 @@
       $('adminBtn').textContent = adminPage ? '경기 화면' : '관리자 페이지';
       if (!logged) { $('loginName').focus(); return; }
       $('createCard').classList.toggle('hidden', !canCreate());
-      $('gJoinWrap').style.visibility = canAssign() ? '' : 'hidden';
+      $('gJoinWrap').classList.toggle('hidden', !canAssign());
       $('meName').textContent = state.me.name;
       $('meBadge').className = 'badge lv-' + state.me.level;
       $('meBadge').textContent = state.me.level;

@@ -68,7 +68,7 @@ begin
        and nm in (coalesce(g.s0,''), coalesce(g.s1,''), coalesce(g.s2,''), coalesce(g.s3,''))
      limit 1;
     if found then
-      raise exception '%님은 이미 %번 방에 참가 중이에요.', nm, other using errcode = 'P0001';
+      raise exception '%님은 이미 다른 방에 참가 중이에요.', nm using errcode = 'P0001';
     end if;
   end loop;
   return new;
