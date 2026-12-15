@@ -285,3 +285,61 @@ end $$;
 grant execute on function public.admin_set_slot(text, uuid, int, text) to anon, authenticated;
 
 notify pgrst, 'reload schema';
+
+-- ===== 자리 넣기/빼기는 관리자만 =====
+create or replace function public.join_game(p_id uuid, p_slot int, p_name text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if not public.is_admin(p_name) then
+    raise exception '자리 배정은 관리자만 할 수 있어요.' using errcode = 'P0001';
+  end if;
+  if p_slot is null or p_slot not between 0 and 3 then
+    raise exception 'invalid slot %', p_slot;
+  end if;
+  execute format('update public.games set s%s = $1 where id = $2 and s%s is null and status = ''open''', p_slot, p_slot)
+    using p_name, p_id;
+  get diagnostics n = row_count;
+  return n > 0;
+end $$;
+
+drop function if exists public.leave_game(uuid, text);
+create function public.leave_game(p_id uuid, p_name text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin(p_name) then
+    raise exception '자리 배정은 관리자만 할 수 있어요.' using errcode = 'P0001';
+  end if;
+  update public.games
+     set s0 = nullif(s0, p_name), s1 = nullif(s1, p_name),
+         s2 = nullif(s2, p_name), s3 = nullif(s3, p_name)
+   where id = p_id and status = 'open';
+end $$;
+grant execute on function public.leave_game(uuid, text) to anon, authenticated;
+
+-- 나머지 함수도 함수 권한으로 실행 (아래에서 테이블 직접 수정/삭제를 막기 때문)
+alter function public.admin_set_slot(text, uuid, int, text)        security definer set search_path = public;
+alter function public.set_game_status(uuid, text, text, text)      security definer set search_path = public;
+alter function public.set_game_court(uuid, text, int)              security definer set search_path = public;
+alter function public.delete_game(uuid, text)                      security definer set search_path = public;
+
+-- 브라우저에서 games 테이블을 직접 고치거나 지우지 못하게 (모든 변경은 위 함수로)
+revoke insert, update, delete on public.games from anon, authenticated;
+grant insert (level, owner, s0) on public.games to anon, authenticated;
+
+-- 방 만들기: 권한 있는 사람만 + 처음부터 자리를 채우는 건 관리자만
+create or replace function public.games_owner_can_create()
+returns trigger language plpgsql as $$
+begin
+  if not (public.is_admin(new.owner)
+          or exists (select 1 from public.players where name = new.owner and can_create)) then
+    raise exception '방 만들기 권한이 없어요. 관리자에게 요청해 주세요.' using errcode = 'P0001';
+  end if;
+  if (new.s0 is not null or new.s1 is not null or new.s2 is not null or new.s3 is not null)
+     and not public.is_admin(new.owner) then
+    raise exception '자리 배정은 관리자만 할 수 있어요.' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+
+notify pgrst, 'reload schema';

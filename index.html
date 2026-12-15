@@ -138,7 +138,7 @@
             <select id="gLevel"><option value="">제한 없음</option></select></div>
         </div>
         <div class="actions">
-          <label style="display:flex;align-items:center;gap:6px;margin:0 auto 0 0;font-size:13px;color:var(--ink)">
+          <label id="gJoinWrap" style="display:flex;align-items:center;gap:6px;margin:0 auto 0 0;font-size:13px;color:var(--ink)">
             <input type="checkbox" id="gJoin" checked style="width:auto"> 나도 참가
           </label>
           <button type="submit">방 만들기</button>
@@ -357,7 +357,7 @@
     $('gameForm').addEventListener('submit', function (e) {
       e.preventDefault();
       var form = this, err = $('gameErr');
-      var level = $('gLevel').value, join = $('gJoin').checked;
+      var level = $('gLevel').value, join = isAdmin() && $('gJoin').checked;
       if (!canCreate()) { err.textContent = '방 만들기 권한이 없어요. 관리자에게 요청해 주세요.'; return; }
       var mine = myRoom();
       if (join && mine) {
@@ -397,6 +397,7 @@
       var act = btn.dataset.act;
       var req;
 
+      if ((act === 'join' || act === 'leave') && !isAdmin()) return;
       if (act === 'join') {
         if (g.status !== 'open') return;
         var idx = btn.dataset.slot != null ? +btn.dataset.slot : g.slots.indexOf(null);
@@ -591,7 +592,7 @@
       if (admin && state.picked) {
         return '<button type="button" class="slot empty ghost pick-target" data-act="assign"' + drop + '>+ ' + esc(state.picked) + ' 넣기</button>';
       }
-      var canTake = g.status === 'open' && !myRoom() && canJoinLevel(g, state.me.level);
+      var canTake = isAdmin() && g.status === 'open' && !myRoom() && canJoinLevel(g, state.me.level);
       if (admin) {
         return canTake
           ? '<button type="button" class="slot empty ghost" data-act="join"' + drop + '>+ 자리 잡기</button>'
@@ -616,9 +617,11 @@
       if (g.status === 'open') {
         tag = full ? '<span class="tag open">모집완료 4/4</span>' : '<span class="tag open">모집중 ' + n + '/4</span>';
         if (full && member) actions += btnHtml(g, 'confirm', '대기 확정');
-        if (joined) actions += btnHtml(g, 'leave', '나가기', 'ghost');
-        else if (!full && !blocked && !other) actions += btnHtml(g, 'join', '참가');
+        var adm = isAdmin();
+        if (adm && joined) actions += btnHtml(g, 'leave', '나가기', 'ghost');
+        else if (adm && !full && !blocked && !other) actions += btnHtml(g, 'join', '참가');
         if (full && !member) info = '4명이 다 찼어요. 참가자가 대기 확정을 누르면 경기대기로 넘어가요.';
+        else if (!adm) info = full ? '' : '자리는 관리자가 배정해요.';
         else if (!full && other) info = '이미 ' + roomName(other) + '에 참가 중이라 들어갈 수 없어요.';
         else if (blocked && !joined) info = '내 급수로는 참가할 수 없는 방이에요.';
       } else if (g.status === 'waiting') {
@@ -715,6 +718,7 @@
       $('adminBtn').textContent = adminPage ? '경기 화면' : '관리자 페이지';
       if (!logged) { $('loginName').focus(); return; }
       $('createCard').classList.toggle('hidden', !canCreate());
+      $('gJoinWrap').style.visibility = isAdmin() ? '' : 'hidden';
       $('meName').textContent = state.me.name;
       $('meBadge').className = 'badge lv-' + state.me.level;
       $('meBadge').textContent = state.me.level;
