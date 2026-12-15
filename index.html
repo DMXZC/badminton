@@ -161,7 +161,7 @@
 
     <section class="card">
       <h2>참가자 <span class="count" id="playerCount"></span></h2>
-      <div class="admin-hint hidden" id="assignHint">관리자: 이름을 방의 자리로 끌어다 놓거나, 이름을 눌러 고른 뒤 자리를 누르세요. 사람이 있는 자리에 놓으면 교체, ×는 빼기예요.</div>
+      <div class="admin-hint hidden" id="assignHint">자리 배정: 이름을 방의 자리로 끌어다 놓거나, 이름을 눌러 고른 뒤 자리를 누르세요. 사람이 있는 자리에 놓으면 교체, ×는 빼기예요.</div>
       <div class="players" id="players"></div>
     </section>
   </main>
@@ -170,13 +170,20 @@
   <main class="hidden" id="adminView">
     <section class="card">
       <h2>게임 짜기 권한 <span class="count" id="adminCount"></span></h2>
-      <div class="meta">체크한 사람만 방을 만들 수 있어요. 관리자는 항상 만들 수 있어요.</div>
+      <div class="meta">체크한 사람만 방을 만들고 모든 방에 사람을 넣고 뺄 수 있어요. 관리자는 항상 할 수 있어요.</div>
       <div style="margin-top:12px"><input id="adminSearch" placeholder="이름 검색" autocomplete="off"></div>
       <div class="admin-list" id="adminList"></div>
     </section>
   </main>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+  <!-- supabase-js: 프로젝트에 넣어 둔 파일을 먼저 쓰고, 없으면 CDN에서 (CDN이 막힌 네트워크 대비) -->
+  <script src="js/vendor/supabase.min.js"></script>
+  <script>
+    if (!window.supabase) document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"><\/script>');
+  </script>
+  <script>
+    if (!window.supabase) document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"><\/script>');
+  </script>
   <script>
   (function () {
     'use strict';
@@ -245,6 +252,8 @@
       var p = state.me && state.players[state.me.name];
       return !!(p && p.can_create);
     }
+    // 자리 배정(사람 넣기/빼기) 권한: 방 만들기 권한과 같음 (관리자 + 권한 받은 사람), 모든 방에 적용
+    function canAssign() { return canCreate(); }
     function roomName(g) { return g.no != null ? g.no + '번 방' : '다른 방'; }
     function fromRow(r) {
       return {
@@ -357,7 +366,7 @@
     $('gameForm').addEventListener('submit', function (e) {
       e.preventDefault();
       var form = this, err = $('gameErr');
-      var level = $('gLevel').value, join = isAdmin() && $('gJoin').checked;
+      var level = $('gLevel').value, join = canAssign() && $('gJoin').checked;
       if (!canCreate()) { err.textContent = '방 만들기 권한이 없어요. 관리자에게 요청해 주세요.'; return; }
       var mine = myRoom();
       if (join && mine) {
@@ -397,7 +406,7 @@
       var act = btn.dataset.act;
       var req;
 
-      if ((act === 'join' || act === 'leave') && !isAdmin()) return;
+      if ((act === 'join' || act === 'leave') && !canAssign()) return;
       if (act === 'join') {
         if (g.status !== 'open') return;
         var idx = btn.dataset.slot != null ? +btn.dataset.slot : g.slots.indexOf(null);
@@ -435,7 +444,7 @@
         return;
       } else if (act === 'kick') {
         var si = +btn.dataset.slot, who = g.slots[si];
-        if (!isAdmin() || g.status === 'finished' || !who) return;
+        if (!canAssign() || g.status === 'finished' || !who) return;
         if (!confirm(roomName(g) + '에서 ' + who + '님을 뺄까요?' + (g.status !== 'open' ? '\n(4명이 안 되므로 모집중으로 돌아가요)' : ''))) return;
         req = rpc('admin_set_slot', { p_admin: me, p_id: g.id, p_slot: si, p_name: null }).then(function (r) {
           if (r.error) return r.error.code === 'P0001' ? showStatus(r.error.message) : dbError(r.error, '빼기');
@@ -475,7 +484,7 @@
     function assign(gid, slot, name) {
       var g = state.games.find(function (x) { return x.id === gid; });
       state.picked = null;
-      if (!isAdmin() || !g || g.status === 'finished' || !state.players[name]) { render(); return; }
+      if (!canAssign() || !g || g.status === 'finished' || !state.players[name]) { render(); return; }
       var cur = roomOf(name);
       if (cur) { showStatus(name + '님은 이미 ' + roomName(cur) + '에 있어요.'); render(); return; }
       var old = g.slots[slot];
@@ -495,14 +504,14 @@
     // 참가자 이름 누르기: 고르기/취소 (휴대폰용)
     $('players').addEventListener('click', function (e) {
       var c = e.target.closest('.chip[data-name]');
-      if (!c || !isAdmin()) return;
+      if (!c || !canAssign()) return;
       state.picked = state.picked === c.dataset.name ? null : c.dataset.name;
       render();
     });
     // 드래그앤드롭 (PC)
     $('players').addEventListener('dragstart', function (e) {
       var c = e.target.closest('.chip[data-name]');
-      if (!c || !isAdmin()) { e.preventDefault(); return; }
+      if (!c || !canAssign()) { e.preventDefault(); return; }
       state.dragName = c.dataset.name;
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', c.dataset.name);
@@ -583,7 +592,7 @@
     // ---------- 렌더링 ----------
     function slotHtml(g, i) {
       var name = g.slots[i];
-      var admin = isAdmin() && g.status !== 'finished';
+      var admin = canAssign() && g.status !== 'finished';
       var drop = admin ? ' data-drop data-id="' + g.id + '" data-slot="' + i + '"' : '';
       if (name && admin && state.picked && state.picked !== name) {
         return '<button type="button" class="slot filled ghost pick-target" data-act="assign"' + drop + '>' +
@@ -599,7 +608,7 @@
       if (admin && state.picked) {
         return '<button type="button" class="slot empty ghost pick-target" data-act="assign"' + drop + '>+ ' + esc(state.picked) + ' 넣기</button>';
       }
-      var canTake = isAdmin() && g.status === 'open' && !myRoom() && canJoinLevel(g, state.me.level);
+      var canTake = canAssign() && g.status === 'open' && !myRoom() && canJoinLevel(g, state.me.level);
       if (admin) {
         return canTake && g.status === 'open'
           ? '<button type="button" class="slot empty ghost" data-act="join"' + drop + '>+ 자리 잡기</button>'
@@ -624,11 +633,11 @@
       if (g.status === 'open') {
         tag = full ? '<span class="tag open">모집완료 4/4</span>' : '<span class="tag open">모집중 ' + n + '/4</span>';
         if (full && member) actions += btnHtml(g, 'confirm', '대기 확정');
-        var adm = isAdmin();
+        var adm = canAssign();
         if (adm && joined) actions += btnHtml(g, 'leave', '나가기', 'ghost');
         else if (adm && !full && !blocked && !other) actions += btnHtml(g, 'join', '참가');
         if (full && !member) info = '4명이 다 찼어요. 참가자가 대기 확정을 누르면 경기대기로 넘어가요.';
-        else if (!adm) info = full ? '' : '자리는 관리자가 배정해요.';
+        else if (!adm) info = full ? '' : '자리는 관리자나 게임 짜기 권한이 있는 사람이 배정해요.';
         else if (!full && other) info = '이미 ' + roomName(other) + '에 참가 중이라 들어갈 수 없어요.';
         else if (blocked && !joined) info = '내 급수로는 참가할 수 없는 방이에요.';
       } else if (g.status === 'waiting') {
@@ -697,7 +706,7 @@
         return d || a.localeCompare(b, 'ko');
       });
       if (state.dragName) { pendingRender = true; return; }
-      var admin = isAdmin();
+      var admin = canAssign();
       if (state.picked && !state.players[state.picked]) state.picked = null;
       $('assignHint').classList.toggle('hidden', !admin);
       $('playerCount').textContent = names.length + '명';
@@ -725,7 +734,7 @@
       $('adminBtn').textContent = adminPage ? '경기 화면' : '관리자 페이지';
       if (!logged) { $('loginName').focus(); return; }
       $('createCard').classList.toggle('hidden', !canCreate());
-      $('gJoinWrap').style.visibility = isAdmin() ? '' : 'hidden';
+      $('gJoinWrap').style.visibility = canAssign() ? '' : 'hidden';
       $('meName').textContent = state.me.name;
       $('meBadge').className = 'badge lv-' + state.me.level;
       $('meBadge').textContent = state.me.level;

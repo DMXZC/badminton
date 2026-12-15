@@ -348,3 +348,80 @@ begin
 end $$;
 
 notify pgrst, 'reload schema';
+
+-- ===== 자리 배정 권한 확대: 관리자 + 방 만들기(게임 짜기) 권한 받은 사람 =====
+-- 두 사람 모두 종료 전 모든 방에서 사람을 넣거나 뺄 수 있음
+create or replace function public.can_assign(p_name text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.is_admin(p_name)
+      or exists (select 1 from public.players where name = p_name and can_create);
+$$;
+grant execute on function public.can_assign(text) to anon, authenticated;
+
+create or replace function public.admin_set_slot(p_admin text, p_id uuid, p_slot int, p_name text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if not public.can_assign(p_admin) then
+    raise exception '자리 배정 권한이 없어요. 관리자에게 요청해 주세요.' using errcode = 'P0001';
+  end if;
+  if p_slot is null or p_slot not between 0 and 3 then
+    raise exception 'invalid slot %', p_slot;
+  end if;
+  if p_name is null then
+    execute format(
+      'update public.games set s%s = null,
+              status     = ''open'',
+              started_at = case when status = ''open'' then started_at else null end
+        where id = $1 and status <> ''finished''', p_slot)
+      using p_id;
+  else
+    if not exists (select 1 from public.players where name = p_name) then
+      raise exception '%님은 참가자 목록에 없어요.', p_name using errcode = 'P0001';
+    end if;
+    execute format('update public.games set s%s = $1 where id = $2 and status <> ''finished''', p_slot)
+      using p_name, p_id;
+  end if;
+  get diagnostics n = row_count;
+  return n > 0;
+end $$;
+
+create or replace function public.join_game(p_id uuid, p_slot int, p_name text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if not public.can_assign(p_name) then
+    raise exception '자리 배정 권한이 없어요. 관리자에게 요청해 주세요.' using errcode = 'P0001';
+  end if;
+  if p_slot is null or p_slot not between 0 and 3 then
+    raise exception 'invalid slot %', p_slot;
+  end if;
+  execute format('update public.games set s%s = $1 where id = $2 and s%s is null and status = ''open''', p_slot, p_slot)
+    using p_name, p_id;
+  get diagnostics n = row_count;
+  return n > 0;
+end $$;
+
+create or replace function public.leave_game(p_id uuid, p_name text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.can_assign(p_name) then
+    raise exception '자리 배정 권한이 없어요. 관리자에게 요청해 주세요.' using errcode = 'P0001';
+  end if;
+  update public.games
+     set s0 = nullif(s0, p_name), s1 = nullif(s1, p_name),
+         s2 = nullif(s2, p_name), s3 = nullif(s3, p_name)
+   where id = p_id and status = 'open';
+end $$;
+
+-- 방 만들 때 바로 자리에 들어가는 것("나도 참가")도 권한 있는 사람이면 허용
+create or replace function public.games_owner_can_create()
+returns trigger language plpgsql as $$
+begin
+  if not public.can_assign(new.owner) then
+    raise exception '방 만들기 권한이 없어요. 관리자에게 요청해 주세요.' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+
+notify pgrst, 'reload schema';
