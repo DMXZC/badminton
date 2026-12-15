@@ -254,3 +254,34 @@ create trigger games_owner_can_create
   for each row execute function public.games_owner_can_create();
 
 notify pgrst, 'reload schema';
+
+-- ===== 관리자 자리 배정 =====
+-- 관리자가 모집중인 방의 빈 자리에 사람을 넣거나(p_name), 자리를 비움(p_name = null)
+-- 한 사람 한 방 규칙은 기존 트리거가 그대로 막아 줌
+create or replace function public.admin_set_slot(p_admin text, p_id uuid, p_slot int, p_name text)
+returns boolean language plpgsql as $$
+declare n int;
+begin
+  if not public.is_admin(p_admin) then
+    raise exception '관리자만 자리를 배정할 수 있어요.' using errcode = 'P0001';
+  end if;
+  if p_slot is null or p_slot not between 0 and 3 then
+    raise exception 'invalid slot %', p_slot;
+  end if;
+  if p_name is null then
+    execute format('update public.games set s%s = null where id = $1 and status = ''open''', p_slot)
+      using p_id;
+  else
+    if not exists (select 1 from public.players where name = p_name) then
+      raise exception '%님은 참가자 목록에 없어요.', p_name using errcode = 'P0001';
+    end if;
+    execute format('update public.games set s%s = $1 where id = $2 and s%s is null and status = ''open''', p_slot, p_slot)
+      using p_name, p_id;
+  end if;
+  get diagnostics n = row_count;
+  return n > 0;
+end $$;
+
+grant execute on function public.admin_set_slot(text, uuid, int, text) to anon, authenticated;
+
+notify pgrst, 'reload schema';

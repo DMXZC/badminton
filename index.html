@@ -81,6 +81,16 @@
     .admin-row label { display:flex; align-items:center; gap:6px; margin:0; font-size:13px; color:var(--ink); cursor:pointer; }
     .admin-row input { width:auto; }
     .tag.admin { background:#efe3f6; color:#6c2d8c; }
+    .chip[draggable="true"] { cursor:grab; user-select:none; -webkit-user-select:none; }
+    .chip[draggable="true"]:hover { border-color:var(--green); }
+    .chip.picked { border-color:var(--blue); background:#e8f0fd; box-shadow:0 0 0 2px #b7cdf3; }
+    .chip.busy { opacity:.5; }
+    .chip .room { font-size:11px; color:var(--muted); }
+    .slot.drop-over { border-color:var(--blue) !important; border-style:solid; background:#e8f0fd; color:var(--blue); }
+    .slot.pick-target { border-color:var(--blue); color:var(--blue); }
+    .slot .kick { margin-left:auto; padding:0 6px; font-size:14px; line-height:20px; background:transparent; color:var(--muted); }
+    .slot .kick:hover { background:#fde8e8; color:var(--red); }
+    .admin-hint { font-size:12px; color:var(--muted); margin:-6px 0 10px; }
   </style>
 </head>
 
@@ -151,6 +161,7 @@
 
     <section class="card">
       <h2>참가자 <span class="count" id="playerCount"></span></h2>
+      <div class="admin-hint hidden" id="assignHint">관리자: 이름을 방의 빈 자리로 끌어다 놓거나, 이름을 눌러 고른 뒤 빈 자리를 누르세요.</div>
       <div class="players" id="players"></div>
     </section>
   </main>
@@ -196,7 +207,7 @@
 
     var me0 = loadMe();
     if (me0 && !me0.gender) me0 = null; // 성별 없던 예전 로그인 정보는 다시 입장
-    var state = { me: me0, players: {}, games: [], filter: 'all', loaded: false, view: 'main' };
+    var state = { me: me0, players: {}, games: [], filter: 'all', loaded: false, view: 'main', picked: null, dragName: null };
 
     // ---------- 유틸 ----------
     function esc(s) {
@@ -222,10 +233,10 @@
     function filled(g) { return g.slots.filter(Boolean).length; }
     function isMember(g, name) { return g.owner === name || g.slots.indexOf(name) >= 0; }
     // 내가 자리를 잡고 있는 방 (한 사람은 한 방에만)
-    function myRoom() {
-      var me = state.me && state.me.name;
-      return state.games.find(function (g) { return g.status !== 'finished' && g.slots.indexOf(me) >= 0; });
+    function roomOf(name) {
+      return state.games.find(function (g) { return g.status !== 'finished' && g.slots.indexOf(name) >= 0; });
     }
+    function myRoom() { return roomOf(state.me && state.me.name); }
     function isAdmin() { return !!state.me && state.me.name === ADMIN_NAME && state.me.level === ADMIN_LEVEL; }
     function isAdminName(name) { return name === ADMIN_NAME && levelOf(name) === ADMIN_LEVEL; }
     // 방 만들기(게임 짜기) 권한: 관리자 또는 관리자가 지정한 사람
@@ -418,6 +429,16 @@
           if (r.error) return dbError(r.error, t.label);
           if (!r.data) showStatus('방 상태가 이미 바뀌었어요. 새로 불러올게요.');
         });
+      } else if (act === 'assign') {
+        if (state.picked) assign(g.id, +btn.dataset.slot, state.picked);
+        return;
+      } else if (act === 'kick') {
+        var si = +btn.dataset.slot, who = g.slots[si];
+        if (!isAdmin() || g.status !== 'open' || !who || !confirm(roomName(g) + '에서 ' + who + '님을 뺄까요?')) return;
+        req = rpc('admin_set_slot', { p_admin: me, p_id: g.id, p_slot: si, p_name: null }).then(function (r) {
+          if (r.error) return r.error.code === 'P0001' ? showStatus(r.error.message) : dbError(r.error, '빼기');
+          if (!r.data) showStatus('방 상태가 이미 바뀌었어요.');
+        });
       }
       if (!req) return;
       btn.disabled = true;
@@ -446,6 +467,69 @@
       state.filter = b.dataset.f;
       Array.prototype.forEach.call(this.children, function (c) { c.classList.toggle('on', c === b); });
       renderGames();
+    });
+
+    // ---------- 관리자: 자리 배정 (드래그앤드롭 / 눌러서 고르기) ----------
+    function assign(gid, slot, name) {
+      var g = state.games.find(function (x) { return x.id === gid; });
+      state.picked = null;
+      if (!isAdmin() || !g || g.status !== 'open' || g.slots[slot] || !state.players[name]) { render(); return; }
+      var cur = roomOf(name);
+      if (cur) { showStatus(name + '님은 이미 ' + roomName(cur) + '에 있어요.'); render(); return; }
+      g.slots[slot] = name; // 바로 보이게 (실패하면 다시 불러올 때 되돌아감)
+      render();
+      rpc('admin_set_slot', { p_admin: state.me.name, p_id: g.id, p_slot: slot, p_name: name }).then(function (r) {
+        if (r.error) {
+          if (r.error.code === 'P0001') showStatus(r.error.message);
+          else if (r.error.code === '23514') showStatus(name + '님은 이미 이 방에 있어요.');
+          else dbError(r.error, '자리 배정');
+        } else if (!r.data) showStatus('그 자리가 방금 찼거나 방이 확정됐어요.');
+        fetchAll();
+      });
+    }
+
+    // 참가자 이름 누르기: 고르기/취소 (휴대폰용)
+    $('players').addEventListener('click', function (e) {
+      var c = e.target.closest('.chip[data-name]');
+      if (!c || !isAdmin()) return;
+      state.picked = state.picked === c.dataset.name ? null : c.dataset.name;
+      render();
+    });
+    // 드래그앤드롭 (PC)
+    $('players').addEventListener('dragstart', function (e) {
+      var c = e.target.closest('.chip[data-name]');
+      if (!c || !isAdmin()) { e.preventDefault(); return; }
+      state.dragName = c.dataset.name;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', c.dataset.name);
+    });
+    $('players').addEventListener('dragend', function () {
+      state.dragName = null;
+      clearDropOver();
+      if (pendingRender) { pendingRender = false; render(); }
+    });
+    function clearDropOver() {
+      Array.prototype.forEach.call(document.querySelectorAll('.drop-over'), function (el) { el.classList.remove('drop-over'); });
+    }
+    $('games').addEventListener('dragover', function (e) {
+      var t = e.target.closest('[data-drop]');
+      if (!t || !state.dragName) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      if (!t.classList.contains('drop-over')) { clearDropOver(); t.classList.add('drop-over'); }
+    });
+    $('games').addEventListener('dragleave', function (e) {
+      var t = e.target.closest('[data-drop]');
+      if (t && !t.contains(e.relatedTarget)) t.classList.remove('drop-over');
+    });
+    $('games').addEventListener('drop', function (e) {
+      var t = e.target.closest('[data-drop]');
+      if (!t) return;
+      e.preventDefault();
+      var name = e.dataTransfer.getData('text/plain') || state.dragName;
+      state.dragName = null;
+      clearDropOver();
+      if (name) assign(t.dataset.id, +t.dataset.slot, name);
     });
 
     // ---------- 관리자 ----------
@@ -495,12 +579,24 @@
     // ---------- 렌더링 ----------
     function slotHtml(g, i) {
       var name = g.slots[i];
+      var admin = isAdmin() && g.status === 'open';
       if (name) {
         var mine = name === state.me.name;
         return '<div class="slot filled"' + (mine ? ' style="border-color:var(--green)"' : '') + '>' +
-          badge(levelOf(name)) + esc(name) + (mine ? ' <span class="tag">나</span>' : '') + '</div>';
+          badge(levelOf(name)) + esc(name) + (mine ? ' <span class="tag">나</span>' : '') +
+          (admin ? '<button type="button" class="kick" data-act="kick" data-id="' + g.id + '" data-slot="' + i + '" title="빼기" aria-label="' + esc(name) + ' 빼기">×</button>' : '') +
+          '</div>';
+      }
+      var drop = admin ? ' data-drop data-id="' + g.id + '" data-slot="' + i + '"' : '';
+      if (admin && state.picked) {
+        return '<button type="button" class="slot empty ghost pick-target" data-act="assign"' + drop + '>+ ' + esc(state.picked) + ' 넣기</button>';
       }
       var canTake = g.status === 'open' && !myRoom() && canJoinLevel(g, state.me.level);
+      if (admin) {
+        return canTake
+          ? '<button type="button" class="slot empty ghost" data-act="join"' + drop + '>+ 자리 잡기</button>'
+          : '<div class="slot empty"' + drop + '>여기로 끌어 놓기</div>';
+      }
       return canTake
         ? '<button type="button" class="slot empty ghost" data-act="join" data-id="' + g.id + '" data-slot="' + i + '">+ 자리 잡기</button>'
         : '<div class="slot empty">빈 자리</div>';
@@ -562,7 +658,7 @@
     var pendingRender = false;
     function editingCourt() {
       var a = document.activeElement;
-      return a && a.matches && a.matches('#games select[data-court]');
+      return !!state.dragName || !!(a && a.matches && a.matches('#games select[data-court]'));
     }
     $('games').addEventListener('focusout', function () {
       setTimeout(function () { if (pendingRender && !editingCourt()) { pendingRender = false; renderGames(); } }, 0);
@@ -590,11 +686,19 @@
         var d = LEVELS.indexOf(levelOf(a)) - LEVELS.indexOf(levelOf(b));
         return d || a.localeCompare(b, 'ko');
       });
+      if (state.dragName) { pendingRender = true; return; }
+      var admin = isAdmin();
+      if (state.picked && !state.players[state.picked]) state.picked = null;
+      $('assignHint').classList.toggle('hidden', !admin);
       $('playerCount').textContent = names.length + '명';
       $('players').innerHTML = names.length ? names.map(function (n) {
-        var p = state.players[n];
-        return '<span class="chip' + (n === state.me.name ? ' me' : '') + '">' + badge(levelOf(n)) + esc(n) +
-          (p.gender ? ' <span class="count">' + esc(p.gender) + '</span>' : '') + '</span>';
+        var p = state.players[n], room = roomOf(n);
+        var drag = admin && !room;
+        var cls = 'chip' + (n === state.me.name ? ' me' : '') + (room && admin ? ' busy' : '') + (state.picked === n ? ' picked' : '');
+        return '<span class="' + cls + '"' + (drag ? ' draggable="true" data-name="' + esc(n) + '" role="button" tabindex="0"' : '') + '>' +
+          badge(levelOf(n)) + esc(n) +
+          (p.gender ? ' <span class="count">' + esc(p.gender) + '</span>' : '') +
+          (room && admin ? ' <span class="room">' + esc(roomName(room)) + '</span>' : '') + '</span>';
       }).join('') : '<div class="empty-msg">아직 참가자가 없어요.</div>';
     }
 
