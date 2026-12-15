@@ -534,3 +534,33 @@ create trigger players_protect_admin
   for each row execute function public.players_protect_admin();
 
 notify pgrst, 'reload schema';
+
+-- ===== 관리자: 참가자 삭제 =====
+-- 들어가 있는 방의 자리에서 빼고(대기/경기중이었으면 모집중으로), 참가자 목록에서 지움.
+-- 관리자 계정은 지울 수 없음.
+create or replace function public.admin_delete_player(p_admin text, p_name text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if not public.is_admin(p_admin) then
+    raise exception '관리자만 참가자를 삭제할 수 있어요.' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from public.app_admins where name = p_name) then
+    raise exception '관리자 계정은 삭제할 수 없어요.' using errcode = 'P0001';
+  end if;
+  update public.games
+     set s0 = nullif(s0, p_name), s1 = nullif(s1, p_name),
+         s2 = nullif(s2, p_name), s3 = nullif(s3, p_name),
+         status     = 'open',
+         started_at = case when status = 'open' then started_at else null end
+   where status <> 'finished'
+     and p_name in (coalesce(s0,''), coalesce(s1,''), coalesce(s2,''), coalesce(s3,''));
+  delete from public.players where name = p_name;
+  get diagnostics n = row_count;
+  return n > 0;
+end $$;
+
+revoke execute on function public.admin_delete_player(text, text) from public;
+grant execute on function public.admin_delete_player(text, text) to anon, authenticated;
+
+notify pgrst, 'reload schema';

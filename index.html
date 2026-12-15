@@ -136,6 +136,9 @@
     .chip.picked { border-color:var(--blue); background:var(--blue-l); box-shadow:0 0 0 2px #b7cdf3; }
     .chip.busy { background:var(--soft); color:var(--muted); }
     .chip.busy .badge { opacity:.55; }
+    .chip .del { width:18px; height:18px; padding:0; margin:0 -4px 0 -2px; border-radius:50%; font-size:13px; line-height:18px;
+      background:transparent; color:var(--faint); box-shadow:none; flex:none; }
+    .chip .del:hover { background:var(--red-l); color:var(--red); }
     .chip .room { font-size:11px; color:var(--muted); background:#fff; border:1px solid var(--line); border-radius:999px; padding:0 6px; }
     .empty-msg { color:var(--muted); font-size:14px; padding:16px 0; text-align:center; }
 
@@ -154,6 +157,7 @@
     .admin-row .name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .admin-row label { display:flex; align-items:center; gap:6px; margin:0; font-size:13px; color:var(--ink); cursor:pointer; }
     .admin-row input { width:16px; height:16px; accent-color:var(--green); }
+    .admin-row button { padding:5px 10px; font-size:12px; border-radius:8px; }
 
     .status { max-width:928px; margin:12px auto 0; width:calc(100% - 32px); padding:10px 14px; border-radius:10px;
       background:var(--amber-l); color:#7a5600; font-size:14px; border:1px solid #f3e2b0; }
@@ -246,7 +250,7 @@
 
     <section class="card">
       <div class="head"><h2>참가자 <span class="count" id="playerCount"></span></h2></div>
-      <div class="admin-hint hidden" id="assignHint">자리 배정: 이름을 방의 자리로 끌어다 놓거나, 이름을 눌러 고른 뒤 자리를 누르세요. 사람이 있는 자리에 놓으면 교체, ×는 빼기예요.</div>
+      <div class="admin-hint hidden" id="assignHint">자리 배정: 이름을 방의 자리로 끌어다 놓거나, 이름을 눌러 고른 뒤 자리를 누르세요. 사람이 있는 자리에 놓으면 교체예요. 방 자리의 ×는 방에서 빼기, 참가자 이름 옆 ×는 참가자 삭제(관리자만)예요.</div>
       <div class="players" id="players"></div>
     </section>
   </main>
@@ -254,8 +258,8 @@
   <!-- 관리자 페이지 -->
   <main class="hidden" id="adminView">
     <section class="card">
-      <div class="head" style="margin-bottom:6px"><h2>게임 짜기 권한 <span class="count" id="adminCount"></span></h2></div>
-      <div class="meta">체크한 사람만 방을 만들고 모든 방에 사람을 넣고 뺄 수 있어요. 관리자는 항상 할 수 있어요.</div>
+      <div class="head" style="margin-bottom:6px"><h2>참가자 관리 <span class="count" id="adminCount"></span></h2></div>
+      <div class="meta">"방 만들기"를 체크한 사람은 방을 만들고 모든 방에 사람을 넣고 뺄 수 있어요. 삭제하면 참가자 목록과 들어가 있던 방에서 빠져요.</div>
       <div style="margin-top:12px"><input id="adminSearch" placeholder="이름 검색" autocomplete="off"></div>
       <div class="admin-list" id="adminList"></div>
     </section>
@@ -396,6 +400,7 @@
 
     // ---------- DB ----------
     function fetchAll() {
+      var who = state.me && state.me.name;
       var since = new Date(Date.now() - DONE_SHOW_MS).toISOString();
       return Promise.all([
         db.from('games').select('*').or('status.neq.finished,ended_at.gte.' + since).order('created_at'),
@@ -409,6 +414,14 @@
         state.players = {};
         res[1].data.forEach(function (p) { state.players[p.name] = p; });
         state.loaded = true;
+        // 내 이름이 목록에서 지워졌으면(관리자가 삭제) 로그인 화면으로.
+        // 입장하기 전에 시작한 불러오기는 내 이름이 없을 수 있으니 검사하지 않음
+        if (who && state.me && state.me.name === who && !state.players[who]) {
+          state.me = null; state.view = 'main'; saveMe(null); setAdminToken(null);
+          showStatus('관리자가 참가자 목록에서 삭제했어요. 다시 입장해 주세요.');
+          render();
+          return;
+        }
         if (state.me) render();
       });
     }
@@ -476,6 +489,7 @@
           state.players[name] = { name: name, level: level, gender: gender, can_create: !!(prev && prev.can_create) };
           saveMe(state.me);
           render();
+          // 입장 직후 새로 불러온 목록에 내가 들어간 뒤부터 '삭제됨' 검사
           fetchAll();
         }, function (err) {
           busy(form, false);
@@ -641,6 +655,8 @@
 
     // 참가자 이름 누르기: 고르기/취소 (휴대폰용)
     $('players').addEventListener('click', function (e) {
+      var del = e.target.closest('button[data-del]');
+      if (del) { e.stopPropagation(); deletePlayer(del.dataset.del, del); return; }
       var c = e.target.closest('.chip[data-name]');
       if (!c || !canAssign()) return;
       state.picked = state.picked === c.dataset.name ? null : c.dataset.name;
@@ -705,6 +721,28 @@
       });
     });
 
+    // 참가자 삭제 (들어가 있던 방에서도 빠짐)
+    $('adminList').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-del]');
+      if (b) deletePlayer(b.dataset.del, b);
+    });
+    function deletePlayer(name, b) {
+      if (!isAdmin() || isAdminName(name)) return;
+      var room = roomOf(name);
+      if (!confirm(name + '님을 참가자 목록에서 삭제할까요?' +
+          (room ? '\n(지금 들어가 있는 방에서도 빠져요' + (room.status !== 'open' ? '. 그 방은 모집중으로 돌아가요' : '') + ')' : ''))) return;
+      b.disabled = true;
+      rpc('admin_delete_player', { p_admin: state.me.name, p_name: name }).then(function (r) {
+        if (r.error) {
+          b.disabled = false;
+          return r.error.code === 'P0001' ? showStatus(r.error.message) : dbError(r.error, '참가자 삭제');
+        }
+        if (state.picked === name) state.picked = null;
+        showStatus(r.data ? name + '님을 삭제했어요.' : '이미 삭제된 참가자예요.');
+        fetchAll().then(renderAdmin);
+      });
+    }
+
     function renderAdmin() {
       if (!isAdmin()) return;
       var q = $('adminSearch').value.trim();
@@ -722,7 +760,8 @@
         return '<div class="admin-row' + (on ? ' on' : '') + '">' + badge(levelOf(n)) +
           '<span class="name">' + esc(n) + (p.gender ? ' <span class="count">' + esc(p.gender) + '</span>' : '') + '</span>' +
           (admin ? '<span class="tag admin">관리자</span>'
-                 : '<label><input type="checkbox" data-perm="' + esc(n) + '"' + (on ? ' checked' : '') + '> 방 만들기</label>') +
+                 : '<label><input type="checkbox" data-perm="' + esc(n) + '"' + (on ? ' checked' : '') + '> 방 만들기</label>' +
+                   '<button type="button" class="danger" data-del="' + esc(n) + '">삭제</button>') +
           '</div>';
       }).join('') : '<div class="empty-msg">' + (q ? '검색 결과가 없어요.' : '아직 참가자가 없어요.') + '</div>';
     }
@@ -852,7 +891,9 @@
         return '<span class="' + cls + '"' + (drag ? ' draggable="true" data-name="' + esc(n) + '" role="button" tabindex="0"' : '') + '>' +
           badge(levelOf(n)) + esc(n) +
           (p.gender ? '<span class="g">' + esc(p.gender) + '</span>' : '') +
-          (room && admin ? ' <span class="room">참가 중</span>' : '') + '</span>';
+          (room && admin ? ' <span class="room">참가 중</span>' : '') +
+          (isAdmin() && !isAdminName(n) ? '<button type="button" class="del" data-del="' + esc(n) + '" title="참가자 삭제" aria-label="' + esc(n) + ' 참가자 삭제" draggable="false">×</button>' : '') +
+          '</span>';
       }).join('') : '<div class="empty-msg">아직 참가자가 없어요.</div>';
     }
 
